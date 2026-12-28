@@ -67,6 +67,18 @@ export interface ScheduleSlot {
   description: string;
 }
 
+export interface ExternalChannel {
+  id: string;
+  cid: string;
+  provider: 'zattoo' | 'joyn' | 'fritzbox';
+  title: string;
+  logoUrl?: string;
+  streamUrl?: string;
+  isMulticast?: boolean;
+  epgTitle?: string;
+  epgTimeRange?: string;
+}
+
 export const HERO_SHOW_ID = 'morgennebel-am-stadtpark';
 
 export const CATEGORIES: ShowCategory[] = [

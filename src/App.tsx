@@ -10,6 +10,10 @@ import {
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {BroadcastSchedule} from './components/BroadcastSchedule';
 import {Header, type NavSection} from './components/Header';
+import {
+  LoginSettings,
+  type ProviderConnectionStatus,
+} from './components/LoginSettings';
 import {MediaThumb} from './components/MediaThumb';
 import {VideoPlayerModal} from './components/VideoPlayerModal';
 import {
@@ -17,6 +21,7 @@ import {
   HERO_SHOW_ID,
   LIVE_CHANNELS,
   SHOWS,
+  type ExternalChannel,
   type ScheduleDay,
   type ShowCategory,
   type ShowItem,
@@ -47,6 +52,35 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [scheduleDay, setScheduleDay] = useState<ScheduleDay>('Heute');
   const [playingShowId, setPlayingShowId] = useState<string | null>(null);
+  const [externalPlayback, setExternalPlayback] = useState<{
+    show: ShowItem;
+    streamUrl: string | null;
+    streamError: string | null;
+  } | null>(null);
+
+  // Provider session state (held strictly in JS memory, never in localStorage)
+  const [providerSessionToken, setProviderSessionToken] = useState<string | null>(
+    null
+  );
+  const [zattooStatus, setZattooStatus] = useState<ProviderConnectionStatus>({
+    connected: false,
+    channelCount: 0,
+    message: 'Nicht angemeldet.',
+  });
+  const [zattooChannels, setZattooChannels] = useState<ExternalChannel[]>([]);
+  const [joynStatus, setJoynStatus] = useState<ProviderConnectionStatus>({
+    connected: false,
+    channelCount: 0,
+    message: 'Nicht angemeldet.',
+  });
+  const [joynChannels, setJoynChannels] = useState<ExternalChannel[]>([]);
+  const [fritzEnabled, setFritzEnabled] = useState(false);
+  const [fritzStatus, setFritzStatus] = useState<ProviderConnectionStatus>({
+    connected: false,
+    channelCount: 0,
+    message: 'Deaktiviert.',
+  });
+  const [fritzChannels, setFritzChannels] = useState<ExternalChannel[]>([]);
 
   const [bookmarks, setBookmarks] = useState<string[]>(() =>
     readStorage<string[]>(STORAGE_KEYS.bookmarks, ['spaten-abends-im-studio'])
@@ -84,8 +118,9 @@ export default function App() {
     }
   }, [progressMap]);
 
-  // Track active nav link during scroll
+  // Track active nav link during scroll (paused while on Anmeldung page)
   useEffect(() => {
+    if (activeNav === 'anmeldung') return;
     const sectionIds: NavSection[] = ['live', 'sendungen', 'programm', 'merkliste'];
     const handleScroll = () => {
       const offset = window.scrollY + 180;
@@ -100,7 +135,7 @@ export default function App() {
     };
     window.addEventListener('scroll', handleScroll, {passive: true});
     return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  }, [activeNav]);
 
   const heroShow = useMemo(
     () => SHOWS.find((item) => item.id === HERO_SHOW_ID) ?? SHOWS[0],
@@ -138,11 +173,136 @@ export default function App() {
     [bookmarks]
   );
 
+  const externalChannels = useMemo(
+    () => [...zattooChannels, ...joynChannels, ...fritzChannels],
+    [zattooChannels, joynChannels, fritzChannels]
+  );
+
+  const handleOpenExternalChannel = async (channel: ExternalChannel) => {
+    const providerLabel =
+      channel.provider === 'zattoo'
+        ? 'Zattoo'
+        : channel.provider === 'joyn'
+          ? 'Joyn'
+          : 'FRITZ!Box Live TV';
+
+    const tempShow: ShowItem = {
+      id: channel.id,
+      title: channel.title,
+      subtitle: channel.epgTitle ?? providerLabel,
+      category: 'Live-Cams',
+      year: new Date().getFullYear(),
+      ageRating: 'FSK 0',
+      durationLabel: 'Live',
+      durationSec: 3600,
+      image: channel.logoUrl,
+      editorialArt: 'waves',
+      synopsis: channel.epgTitle
+        ? `${channel.epgTitle}${channel.epgTimeRange ? ` (${channel.epgTimeRange})` : ''}`
+        : `Sender über ${providerLabel}.`,
+      location: providerLabel,
+      director: providerLabel,
+      isLive: true,
+      audioProfile: 'pond',
+      episodes: [
+        {
+          id: `${channel.id}-live`,
+          number: 1,
+          title: channel.epgTitle ?? 'Live-Sendung',
+          durationSec: 3600,
+          durationLabel: 'Live',
+          synopsis: channel.epgTitle
+            ? `${channel.epgTitle}${channel.epgTimeRange ? ` (${channel.epgTimeRange})` : ''}`
+            : `Live-Kanal über ${providerLabel}.`,
+        },
+      ],
+    };
+
+    if (channel.provider === 'fritzbox') {
+      setExternalPlayback({
+        show: tempShow,
+        streamUrl: null,
+        streamError: channel.isMulticast
+          ? `RTP-Multicast (${channel.streamUrl}) kann im Webbrowser nicht abgespielt werden. Dafür ist die native Android-App mit eigener Media3-DataSource, MulticastLock und Zugriff auf das FRITZ!Box-Heimnetz erforderlich.`
+          : 'Direkte Wiedergabe dieses FRITZ!Box-Eintrags ist in der Web-Version nicht verfügbar.',
+      });
+      return;
+    }
+
+    if (channel.provider === 'zattoo') {
+      setExternalPlayback({
+        show: tempShow,
+        streamUrl: null,
+        streamError: 'Stream wird bei Zattoo angefragt...',
+      });
+      try {
+        const res = await fetch('/api/providers/zattoo/watch', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(providerSessionToken
+              ? {Authorization: `Bearer ${providerSessionToken}`}
+              : {}),
+          },
+          body: JSON.stringify({cid: channel.cid}),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          streamUrl?: string;
+          statusCode?: number;
+          message?: string;
+        };
+        if (!res.ok || !data.ok || !data.streamUrl) {
+          setExternalPlayback({
+            show: tempShow,
+            streamUrl: null,
+            streamError:
+              data.message ??
+              `Zattoo-Stream nicht verfügbar (HTTP ${data.statusCode ?? res.status}).`,
+          });
+          return;
+        }
+        setExternalPlayback({
+          show: tempShow,
+          streamUrl: data.streamUrl,
+          streamError: null,
+        });
+      } catch {
+        setExternalPlayback({
+          show: tempShow,
+          streamUrl: null,
+          streamError: 'Verbindung zum EntenTV-Server fehlgeschlagen (HTTP 502).',
+        });
+      }
+      return;
+    }
+
+    setExternalPlayback({
+      show: tempShow,
+      streamUrl: channel.streamUrl ?? null,
+      streamError: channel.streamUrl
+        ? null
+        : 'Für diesen Sender liegt keine Stream-URL vor.',
+    });
+  };
+
   const handleNavigate = (section: NavSection) => {
+    const wasAnmeldung = activeNav === 'anmeldung';
     setActiveNav(section);
-    const el = document.getElementById(section);
-    if (el) {
-      el.scrollIntoView({behavior: 'smooth', block: 'start'});
+    if (section === 'anmeldung') {
+      window.scrollTo({top: 0, behavior: 'smooth'});
+      return;
+    }
+    const scrollTarget = () => {
+      const el = document.getElementById(section);
+      if (el) {
+        el.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+    };
+    if (wasAnmeldung) {
+      window.setTimeout(scrollTarget, 40);
+    } else {
+      scrollTarget();
     }
   };
 
@@ -190,6 +350,33 @@ export default function App() {
       />
 
       <main>
+        {activeNav === 'anmeldung' ? (
+          <LoginSettings
+            sessionToken={providerSessionToken}
+            onSessionToken={setProviderSessionToken}
+            zattooStatus={zattooStatus}
+            onZattooUpdate={(status, channels) => {
+              setZattooStatus(status);
+              setZattooChannels(channels);
+            }}
+            joynStatus={joynStatus}
+            onJoynUpdate={(status, channels) => {
+              setJoynStatus(status);
+              setJoynChannels(channels);
+            }}
+            fritzEnabled={fritzEnabled}
+            onFritzEnabledChange={setFritzEnabled}
+            fritzStatus={fritzStatus}
+            onFritzUpdate={(status, channels) => {
+              setFritzStatus(status);
+              setFritzChannels(channels);
+            }}
+            loadedChannels={externalChannels}
+            onOpenChannel={handleOpenExternalChannel}
+            onBack={() => handleNavigate('live')}
+          />
+        ) : (
+        <>
         {/* Hero Split */}
         <section className="mx-auto max-w-[1360px] px-6 pt-10 pb-14 lg:px-10 lg:pt-14 lg:pb-16">
           <div className="grid items-stretch gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)] lg:gap-12">
@@ -434,6 +621,59 @@ export default function App() {
               </div>
             </div>
           </div>
+
+          {externalChannels.length > 0 && (
+            <div className="mt-10 border-t border-white/10 pt-8">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-[#F2B705]">
+                    Verbundene Anbieter
+                  </p>
+                  <h3 className="mt-1 font-display text-2xl font-semibold text-[#E8EDF2]">
+                    Geladene Sender &amp; EPG
+                  </h3>
+                </div>
+                <p className="font-mono text-xs text-[#98A4B3] tabular-nums">
+                  {externalChannels.length}{' '}
+                  {externalChannels.length === 1 ? 'Sender' : 'Sender'}
+                </p>
+              </div>
+
+              <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {externalChannels.map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => handleOpenExternalChannel(ch)}
+                    className="flex min-h-16 cursor-pointer items-center justify-between gap-4 rounded-xl bg-[#13181E] px-4 py-3.5 text-left transition-colors hover:bg-[#192028] focus-visible:ring-2 focus-visible:ring-[#F2B705] focus-visible:outline-none"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-base font-semibold text-[#E8EDF2]">
+                        {ch.title}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-[#98A4B3]">
+                        {ch.provider === 'zattoo'
+                          ? 'Zattoo'
+                          : ch.provider === 'joyn'
+                            ? 'Joyn'
+                            : 'FRITZ!Box Live TV'}
+                        {ch.epgTitle ? ` · ${ch.epgTitle}` : ''}
+                      </p>
+                      {ch.epgTimeRange && (
+                        <p className="mt-0.5 font-mono text-[11px] text-[#7F8C9B] tabular-nums">
+                          {ch.epgTimeRange}
+                        </p>
+                      )}
+                    </div>
+                    <Play
+                      className="h-4 w-4 shrink-0 text-[#F2B705]"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Mediathek / Sendungen */}
@@ -737,6 +977,8 @@ export default function App() {
             )}
           </div>
         </section>
+        </>
+        )}
       </main>
 
       {/* Quiet Editorial Footer */}
@@ -788,14 +1030,33 @@ export default function App() {
       </footer>
 
       <VideoPlayerModal
-        show={playingShow}
+        show={externalPlayback?.show ?? playingShow}
+        streamUrl={externalPlayback?.streamUrl ?? null}
+        streamError={externalPlayback?.streamError ?? null}
         initialTimeSec={
-          playingShow ? progressMap[playingShow.id]?.timeSec ?? 0 : 0
+          externalPlayback
+            ? 0
+            : playingShow
+              ? progressMap[playingShow.id]?.timeSec ?? 0
+              : 0
         }
-        isBookmarked={playingShow ? bookmarks.includes(playingShow.id) : false}
-        onToggleBookmark={handleToggleBookmark}
-        onProgress={handleSaveProgress}
-        onClose={() => setPlayingShowId(null)}
+        isBookmarked={
+          externalPlayback
+            ? false
+            : playingShow
+              ? bookmarks.includes(playingShow.id)
+              : false
+        }
+        onToggleBookmark={(id) => {
+          if (!externalPlayback) handleToggleBookmark(id);
+        }}
+        onProgress={(id, t, d) => {
+          if (!externalPlayback) handleSaveProgress(id, t, d);
+        }}
+        onClose={() => {
+          setPlayingShowId(null);
+          setExternalPlayback(null);
+        }}
       />
     </div>
   );

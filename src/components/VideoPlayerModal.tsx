@@ -17,6 +17,8 @@ import {MediaThumb} from './MediaThumb';
 
 interface VideoPlayerModalProps {
   show: ShowItem | null;
+  streamUrl?: string | null;
+  streamError?: string | null;
   initialEpisodeId?: string;
   initialTimeSec?: number;
   isBookmarked: boolean;
@@ -30,6 +32,8 @@ type Quality = (typeof QUALITIES)[number];
 
 export function VideoPlayerModal({
   show,
+  streamUrl = null,
+  streamError = null,
   initialEpisodeId,
   initialTimeSec = 0,
   isBookmarked,
@@ -83,15 +87,15 @@ export function VideoPlayerModal({
     return () => window.clearInterval(timer);
   }, [show, isPlaying, duration, onProgress]);
 
-  // Ambient Web Audio control
+  // Ambient Web Audio control (only for built-in EntenTV showcase playback)
   useEffect(() => {
-    if (show && isPlaying && !isMuted) {
+    if (show && !streamUrl && !streamError && isPlaying && !isMuted) {
       pondAudio.start(show.audioProfile);
     } else {
       pondAudio.stop();
     }
     return () => pondAudio.stop();
-  }, [show, isPlaying, isMuted]);
+  }, [show, streamUrl, streamError, isPlaying, isMuted]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -195,25 +199,47 @@ export function VideoPlayerModal({
 
         {/* Viewport stage */}
         <div className="relative aspect-video w-full overflow-hidden bg-black">
-          <div
-            className={`h-full w-full ${
-              isPlaying ? 'animate-kenburns' : 'animate-kenburns animate-kenburns-paused'
-            }`}
-          >
-            <MediaThumb
-              src={show.image}
-              alt={show.title}
-              title={show.title}
-              editorialArt={show.editorialArt}
-              className="h-full w-full"
+          {streamUrl ? (
+            <video
+              key={streamUrl}
+              src={streamUrl}
+              controls
+              autoPlay
+              playsInline
+              className="h-full w-full bg-black object-contain"
             />
-          </div>
+          ) : streamError ? (
+            <div className="flex h-full w-full flex-col items-center justify-center px-8 text-center">
+              <p className="font-display text-xl font-semibold text-[#E8EDF2]">
+                Wiedergabe nicht möglich
+              </p>
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#B2BCC8]">
+                {streamError}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div
+                className={`h-full w-full ${
+                  isPlaying ? 'animate-kenburns' : 'animate-kenburns animate-kenburns-paused'
+                }`}
+              >
+                <MediaThumb
+                  src={show.image}
+                  alt={show.title}
+                  title={show.title}
+                  editorialArt={show.editorialArt}
+                  className="h-full w-full"
+                />
+              </div>
 
-          {/* Subtle measured scrim for controls */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
+              {/* Subtle measured scrim for controls */}
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
+            </>
+          )}
 
           {/* Subtle playback state indicator when paused */}
-          {!isPlaying && (
+          {!streamUrl && !streamError && !isPlaying && (
             <button
               type="button"
               onClick={() => setIsPlaying(true)}
@@ -227,6 +253,7 @@ export function VideoPlayerModal({
           )}
 
           {/* Bottom player controls */}
+          {!streamUrl && !streamError && (
           <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 px-4 pb-4 sm:px-6 sm:pb-5">
             {!show.isLive && (
               <div className="flex items-center gap-3">
@@ -353,6 +380,7 @@ export function VideoPlayerModal({
               </div>
             </div>
           </div>
+          )}
         </div>
 
         {/* Lower details & episode list */}

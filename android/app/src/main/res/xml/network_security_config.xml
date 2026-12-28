@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- HTTPS is enforced globally by default.
+         Cleartext is restricted in code to download.avm.de and user-added M3U playlists/streams. -->
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">download.avm.de</domain>
+    </domain-config>
+</network-security-config>

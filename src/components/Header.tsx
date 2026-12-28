@@ -1,7 +1,7 @@
 import {Menu, X} from 'lucide-react';
 import {useState} from 'react';
 
-export type NavSection = 'live' | 'sendungen' | 'programm' | 'merkliste';
+export type NavSection = 'live' | 'sendungen' | 'programm' | 'merkliste' | 'anmeldung';
 
 interface HeaderProps {
   activeSection: NavSection;
@@ -14,6 +14,7 @@ const NAV_ITEMS: {id: NavSection; label: string}[] = [
   {id: 'sendungen', label: 'Sendungen'},
   {id: 'programm', label: 'Programm'},
   {id: 'merkliste', label: 'Merkliste'},
+  {id: 'anmeldung', label: 'Anmeldung'},
 ];
 
 export function Header({activeSection, onNavigate, onWatchNow}: HeaderProps) {
