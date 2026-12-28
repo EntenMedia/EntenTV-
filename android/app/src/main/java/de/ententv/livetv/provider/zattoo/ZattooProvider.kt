@@ -265,8 +265,20 @@ class ZattooProvider(
             }
         }
 
+    private var trackedWatchSecondsThisMonth: Long = 0L
+
+    fun recordWatchSeconds(seconds: Long) {
+        if (seconds > 0) trackedWatchSecondsThisMonth += seconds
+    }
+
+    fun getMonthlyWatchHours(): Double = trackedWatchSecondsThisMonth / 3600.0
+
+    fun isNearFreeTierLimit(): Boolean = getMonthlyWatchHours() >= FREE_TIER_WARN_HOURS
+
     companion object {
         private const val BASE_URL = "https://zattoo.com"
+        const val FREE_TIER_LIMIT_HOURS = 30
+        const val FREE_TIER_WARN_HOURS = 25.0
         private val APP_TOKEN_REGEX = Regex("""window\.appToken\s*=\s*['"]([a-f0-9-]+)['"]""", RegexOption.IGNORE_CASE)
         private val APP_TID_REGEX = Regex(""""app_tid"\s*:\s*"([a-f0-9-]+)"""", RegexOption.IGNORE_CASE)
     }

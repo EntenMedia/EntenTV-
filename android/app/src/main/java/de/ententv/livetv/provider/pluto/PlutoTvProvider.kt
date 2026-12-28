@@ -39,8 +39,9 @@ class PlutoTvProvider(
     private suspend fun ensureSession(): Result<String> = withContext(Dispatchers.IO) {
         sessionToken?.let { return@withContext Result.success(it) }
         val url = "https://boot.pluto.tv/v4/start" +
-            "?appName=web&appVersion=8.0.0&deviceId=$deviceId" +
-            "&deviceMake=android&deviceType=web&deviceModel=web&sid=${UUID.randomUUID()}&serverSideAds=false"
+            "?appName=web&appVersion=8.0.0&deviceVersion=120.0.0" +
+            "&deviceModel=web&deviceMake=chrome&deviceType=web" +
+            "&clientID=$deviceId&clientModelNumber=1.0.0&serverSideAds=false"
         try {
             val req = Request.Builder().url(url).header("Accept", "application/json").build()
             httpClient.newCall(req).execute().use { res ->

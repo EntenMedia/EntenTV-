@@ -40,11 +40,19 @@ class LivePlayerEngine(
         return playerInstance ?: buildPlayer(currentSettings).also { playerInstance = it }
     }
 
-    private fun buildPlayer(settings: DecoderSettings): ExoPlayer {
+    private var currentHeaders: Map<String, String> = emptyMap()
+
+    private fun buildPlayer(settings: DecoderSettings, headers: Map<String, String> = emptyMap()): ExoPlayer {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(8000)
             .setReadTimeoutMs(10000)
+            .apply {
+                if (headers.isNotEmpty()) {
+                    setDefaultRequestProperties(headers)
+                    headers["User-Agent"]?.let { setUserAgent(it) }
+                }
+            }
 
         val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
 
@@ -99,10 +107,11 @@ class LivePlayerEngine(
     }
 
     fun play(stream: ResolvedStream, settings: DecoderSettings) {
-        if (settings != currentSettings) {
+        if (settings != currentSettings || stream.headers != currentHeaders) {
             currentSettings = settings
+            currentHeaders = stream.headers
             playerInstance?.release()
-            playerInstance = buildPlayer(settings)
+            playerInstance = buildPlayer(settings, stream.headers)
         }
 
         val player = getOrCreatePlayer()
@@ -111,7 +120,11 @@ class LivePlayerEngine(
 
         val drm = stream.drm
         if (drm != null) {
-            val uuid = runCatching { UUID.fromString(drm.schemeUuid) }.getOrNull() ?: C.WIDEVINE_UUID
+            val uuid = when {
+                drm.schemeUuid.contains("clearkey", ignoreCase = true) -> C.CLEARKEY_UUID
+                drm.schemeUuid.contains("widevine", ignoreCase = true) -> C.WIDEVINE_UUID
+                else -> runCatching { UUID.fromString(drm.schemeUuid) }.getOrNull() ?: C.WIDEVINE_UUID
+            }
             mediaItemBuilder.setDrmConfiguration(
                 MediaItem.DrmConfiguration.Builder(uuid)
                     .setLicenseUri(drm.licenseUrl)

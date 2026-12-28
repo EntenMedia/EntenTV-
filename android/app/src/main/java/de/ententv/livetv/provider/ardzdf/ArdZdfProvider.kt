@@ -31,86 +31,100 @@ class ArdZdfProvider(
 
     override suspend fun loadChannels(): Result<List<Channel>> = withContext(Dispatchers.IO) {
         try {
-            val channels = mutableListOf<Channel>()
+            val collected = linkedMapOf<String, Channel>()
+            val seenUrls = mutableSetOf<String>()
 
-            // Dynamic ARD livestream query via api.ardmediathek.de
-            val ardReq = Request.Builder()
-                .url("https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2Rhc2Vyc3RlLmRlL0xpdmVzdHJlYW0tRGFzRXJzdGU?devicetype=pc")
-                .header("Accept", "application/json")
-                .build()
-            httpClient.newCall(ardReq).execute().use { res ->
-                if (res.isSuccessful) {
-                    val json = JSONObject(res.body?.string().orEmpty())
-                    val widgets = json.optJSONArray("widgets")
-                    if (widgets != null && widgets.length() > 0) {
-                        val first = widgets.getJSONObject(0)
-                        val title = first.optString("title", "Das Erste")
-                        val streams = first.optJSONObject("mediaCollection")
-                            ?.optJSONObject("embedded")
-                            ?.optJSONArray("_mediaArray")
-                            ?.optJSONObject(0)
-                            ?.optJSONArray("_mediaStreamArray")
-                        val streamUrl = streams?.optJSONObject(0)?.optString("_stream").orEmpty()
-                        if (streamUrl.startsWith("https://")) {
-                            channels += Channel(
-                                id = "ardzdf:das-erste",
-                                providerId = id,
-                                name = title,
-                                number = 1,
-                                group = "Öffentlich-Rechtliche",
-                                sortOrder = 1,
-                                epgId = "DasErste.de",
-                                streamRef = streamUrl,
-                            )
+            fun addStream(rawName: String, streamUrl: String) {
+                val cleanName = rawName.trim().replace(Regex("""\s*Livestream$""", RegexOption.IGNORE_CASE), "")
+                if (cleanName.isBlank() || !streamUrl.contains(".m3u8")) return
+                val safeUrl = if (streamUrl.startsWith("http://")) {
+                    streamUrl.replaceFirst("http://", "https://")
+                } else streamUrl
+                if (!safeUrl.startsWith("https://")) return
+                val slug = cleanName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                if (slug.isBlank() || collected.containsKey(slug) || !seenUrls.add(safeUrl)) return
+                collected[slug] = Channel(
+                    id = "ardzdf:$slug",
+                    providerId = id,
+                    name = cleanName,
+                    number = collected.size + 1,
+                    group = "ARD & ZDF",
+                    sortOrder = collected.size + 1,
+                    epgId = cleanName,
+                    streamRef = safeUrl,
+                )
+            }
+
+            // Source A: MediathekView live-streams.json (referenced by Axel-Erfurt gist)
+            runCatching {
+                val liveReq = Request.Builder()
+                    .url("https://raw.githubusercontent.com/mediathekview/MServer/master/dist/live-streams.json")
+                    .header("Accept", "text/plain")
+                    .build()
+                httpClient.newCall(liveReq).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val text = res.body?.string().orEmpty()
+                        val rowRegex = Regex(
+                            """"X"\s*:\s*\[\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"(?:[^[]*?)(https?://[^"]+\.m3u8[^"]*)"""
+                        )
+                        for (m in rowRegex.findAll(text)) {
+                            val sender = m.groupValues[1]
+                            val title = m.groupValues[3].ifBlank { sender }
+                            val url = m.groupValues[4]
+                            addStream(title, url)
                         }
                     }
                 }
             }
 
-            // Dynamic livestream entries via mediathekviewweb.de/api/query
-            val payload = JSONObject().apply {
-                put("queries", org.json.JSONArray().put(JSONObject().apply {
-                    put("fields", org.json.JSONArray().put("title"))
-                    put("query", "Livestream")
-                }))
-                put("size", 30)
-                put("sortBy", "timestamp")
-                put("sortOrder", "desc")
-            }
-            val mvwReq = Request.Builder()
-                .url("https://mediathekviewweb.de/api/query")
-                .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                .header("Accept", "application/json")
-                .build()
+            // Source B: Dynamic livestream entries via mediathekviewweb.de/api/query
+            runCatching {
+                val payload = JSONObject().apply {
+                    put("queries", org.json.JSONArray().put(JSONObject().apply {
+                        put("fields", org.json.JSONArray().put("topic"))
+                        put("query", "Livestream")
+                    }))
+                    put("size", 40)
+                    put("sortBy", "timestamp")
+                    put("sortOrder", "desc")
+                }
+                val mvwReq = Request.Builder()
+                    .url("https://mediathekviewweb.de/api/query")
+                    .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                    .header("Accept", "application/json")
+                    .build()
 
-            httpClient.newCall(mvwReq).execute().use { res ->
-                if (res.isSuccessful) {
-                    val json = JSONObject(res.body?.string().orEmpty())
-                    val results = json.optJSONObject("result")?.optJSONArray("results")
-                    if (results != null) {
-                        val seen = channels.map { it.name.lowercase() }.toMutableSet()
-                        for (i in 0 until results.length()) {
-                            val item = results.getJSONObject(i)
-                            val chName = item.optString("channel").trim()
-                            val url = item.optString("url_video_hd").ifBlank { item.optString("url_video") }
-                            if (chName.isNotBlank() && url.startsWith("https://") && seen.add(chName.lowercase())) {
-                                channels += Channel(
-                                    id = "ardzdf:${chName.lowercase().replace(Regex("[^a-z0-9]+"), "-")}",
-                                    providerId = id,
-                                    name = chName,
-                                    number = channels.size + 1,
-                                    group = "Öffentlich-Rechtliche",
-                                    sortOrder = channels.size + 1,
-                                    epgId = chName,
-                                    streamRef = url,
-                                )
+                httpClient.newCall(mvwReq).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val json = JSONObject(res.body?.string().orEmpty())
+                        val results = json.optJSONObject("result")?.optJSONArray("results")
+                        if (results != null) {
+                            for (i in 0 until results.length()) {
+                                val item = results.getJSONObject(i)
+                                val url = item.optString("url_video_hd").ifBlank { item.optString("url_video") }
+                                val title = item.optString("title").ifBlank { item.optString("channel") }
+                                if (title.isNotBlank() && url.contains(".m3u8")) {
+                                    addStream(title, url)
+                                }
                             }
                         }
                     }
                 }
             }
 
-            Result.success(channels)
+            val priority = listOf(
+                "Das Erste", "ARD", "ZDF", "ZDFneo", "ZDF.neo", "ZDFinfo", "ZDF.info",
+                "3sat", "ARTE", "Phoenix", "KiKA", "ONE", "ARD-alpha", "tagesschau24",
+                "BR", "NDR", "WDR", "SWR", "MDR", "rbb", "HR", "SR", "DW",
+            )
+            val sorted = collected.values.sortedWith(
+                compareBy(
+                    { ch -> priority.indexOfFirst { p -> ch.name.contains(p, ignoreCase = true) }.let { if (it == -1) 999 else it } },
+                    { ch -> ch.name.lowercase() },
+                )
+            ).mapIndexed { idx, ch -> ch.copy(number = idx + 1, sortOrder = idx + 1) }
+
+            Result.success(sorted)
         } catch (e: Exception) {
             Result.failure(IllegalStateException("ARD/ZDF-Abruf fehlgeschlagen: ${e.message}"))
         }

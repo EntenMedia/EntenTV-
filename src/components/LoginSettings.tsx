@@ -1,6 +1,7 @@
 import {ArrowLeft, Loader2, Play, RefreshCw, Tv} from 'lucide-react';
 import {useRef, useState, type FormEvent, type KeyboardEvent} from 'react';
-import type {ExternalChannel} from '../data/program';
+import type {ExternalChannel, M3uPlaylistRecord} from '../data/program';
+import {M3uManager, type XmltvEntry} from './M3uManager';
 
 export interface ProviderConnectionStatus {
   connected: boolean;
@@ -31,6 +32,11 @@ interface LoginSettingsProps {
     channels: ExternalChannel[]
   ) => void;
   loadedChannels: ExternalChannel[];
+  m3uPlaylists: M3uPlaylistRecord[];
+  onAddM3uPlaylist: (record: M3uPlaylistRecord) => void;
+  onUpdateM3uPlaylist: (id: string, patch: Partial<M3uPlaylistRecord>) => void;
+  onDeleteM3uPlaylist: (id: string) => void;
+  onApplyXmltvEpg: (programsByKey: Record<string, XmltvEntry>, message: string) => void;
   onOpenChannel: (channel: ExternalChannel) => void;
   onBack: () => void;
 }
@@ -47,6 +53,11 @@ export function LoginSettings({
   fritzStatus,
   onFritzUpdate,
   loadedChannels,
+  m3uPlaylists,
+  onAddM3uPlaylist,
+  onUpdateM3uPlaylist,
+  onDeleteM3uPlaylist,
+  onApplyXmltvEpg,
   onOpenChannel,
   onBack,
 }: LoginSettingsProps) {
@@ -687,6 +698,46 @@ export function LoginSettings({
         </article>
       </div>
 
+      <M3uManager
+        playlists={m3uPlaylists}
+        onAddPlaylist={onAddM3uPlaylist}
+        onUpdatePlaylist={onUpdateM3uPlaylist}
+        onDeletePlaylist={onDeleteM3uPlaylist}
+        onApplyXmltvEpg={onApplyXmltvEpg}
+      />
+
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <article className="rounded-2xl bg-[#13181E] p-6 text-xs leading-relaxed text-[#98A4B3]">
+          <h3 className="font-display text-lg font-semibold text-[#E8EDF2]">
+            5. ZDF Channels (zdf.de/live-tv)
+          </h3>
+          <p className="mt-2">
+            Alle 18 ZDF Channels werden live aus <span className="font-mono text-[#E8EDF2]">https://www.zdf.de/live-tv</span> samt Logos geladen. Der Stream-Abruf läuft dynamisch über <span className="font-mono text-[#E8EDF2]">api.zdf.de/graphql</span> (<span className="font-mono">SortedUseCaseConfigurations</span> / <span className="font-mono">Clusterlist</span>) und <span className="font-mono text-[#E8EDF2]">PTMD</span>.
+          </p>
+          <p className="mt-2 text-[#B2BCC8]">
+            Einschränkung: Vom Cloud-Server liefert <span className="font-mono">sortedUseCaseConfigurations</span> aktuell leere Cluster (<span className="font-mono">useCases: []</span>).
+          </p>
+        </article>
+
+        <article className="rounded-2xl bg-[#13181E] p-6 text-xs leading-relaxed text-[#98A4B3]">
+          <h3 className="font-display text-lg font-semibold text-[#E8EDF2]">
+            6. Xiaomi TV+ (keine öffentliche API)
+          </h3>
+          <p className="mt-2">
+            Beide Links aus Abschnitt 10 sind Presse-/Support-Seiten ohne API oder Stream-Adressen:
+          </p>
+          <p className="mt-1.5 break-all font-mono text-[11px] text-[#E8EDF2]">
+            broadbandtvnews.com/2024/01/22/stingray-launches-fast-channels-in-europe-on-xiaomi-tv-with-thema/
+          </p>
+          <p className="mt-1 break-all font-mono text-[11px] text-[#E8EDF2]">
+            mi.com/uk/support/article/KA-124775
+          </p>
+          <p className="mt-2 text-[#B2BCC8]">
+            Status: HTTP 501 — erfordert Netzwerkmitschnitt der echten Xiaomi-TV+-App (Abschnitt 9).
+          </p>
+        </article>
+      </div>
+
       {loadedChannels.length > 0 && (
         <div className="mt-12 border-t border-white/10 pt-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -706,7 +757,7 @@ export function LoginSettings({
           </div>
 
           <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {loadedChannels.map((ch) => (
+            {loadedChannels.slice(0, 60).map((ch) => (
               <button
                 key={ch.id}
                 type="button"
@@ -718,11 +769,7 @@ export function LoginSettings({
                     {ch.title}
                   </p>
                   <p className="mt-0.5 truncate text-xs text-[#98A4B3]">
-                    {ch.provider === 'zattoo'
-                      ? 'Zattoo'
-                      : ch.provider === 'joyn'
-                        ? 'Joyn'
-                        : 'FRITZ!Box Live TV'}
+                    {ch.sourceName || ch.provider}
                     {ch.epgTitle ? ` · ${ch.epgTitle}` : ''}
                   </p>
                 </div>
@@ -733,6 +780,11 @@ export function LoginSettings({
               </button>
             ))}
           </div>
+          {loadedChannels.length > 60 && (
+            <p className="mt-4 text-xs text-[#98A4B3]">
+              Weitere {loadedChannels.length - 60} Sender findest du in der vollständigen Übersicht unter „Live“.
+            </p>
+          )}
         </div>
       )}
     </section>

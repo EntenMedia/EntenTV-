@@ -10,6 +10,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import Hls from 'hls.js';
 import {useEffect, useRef, useState} from 'react';
 import {formatSeconds, type Episode, type ShowItem} from '../data/program';
 import {pondAudio} from '../utils/pondAudio';
@@ -42,12 +43,14 @@ export function VideoPlayerModal({
   onClose,
 }: VideoPlayerModalProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [episodeId, setEpisodeId] = useState<string>('');
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [quality, setQuality] = useState<Quality>('1080p HD');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hlsError, setHlsError] = useState<string | null>(null);
 
   const activeEpisode: Episode | undefined =
     show?.episodes.find((ep) => ep.id === episodeId) ?? show?.episodes[0];
@@ -86,6 +89,35 @@ export function VideoPlayerModal({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [show, isPlaying, duration, onProgress]);
+
+  // Attach hls.js for .m3u8 live streams
+  useEffect(() => {
+    setHlsError(null);
+    const video = videoRef.current;
+    if (!show || !streamUrl || !video) return;
+
+    const isHls = streamUrl.includes('.m3u8');
+    if (isHls && Hls.isSupported()) {
+      const hls = new Hls({enableWorker: true, lowLatencyMode: true});
+      hls.loadSource(streamUrl);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        video.play().catch(() => {});
+      });
+      hls.on(Hls.Events.ERROR, (_evt, data) => {
+        if (data.fatal) {
+          setHlsError(
+            `Livestream konnte nicht geladen werden (${data.details}). Manche Sender blockieren direkte Browser-Abrufe (CORS/Geo-Sperre).`
+          );
+          hls.destroy();
+        }
+      });
+      return () => hls.destroy();
+    } else {
+      video.src = streamUrl;
+      video.play().catch(() => {});
+    }
+  }, [show, streamUrl]);
 
   // Ambient Web Audio control (only for built-in EntenTV showcase playback)
   useEffect(() => {
@@ -199,22 +231,22 @@ export function VideoPlayerModal({
 
         {/* Viewport stage */}
         <div className="relative aspect-video w-full overflow-hidden bg-black">
-          {streamUrl ? (
+          {streamUrl && !hlsError ? (
             <video
+              ref={videoRef}
               key={streamUrl}
-              src={streamUrl}
               controls
               autoPlay
               playsInline
               className="h-full w-full bg-black object-contain"
             />
-          ) : streamError ? (
+          ) : streamError || hlsError ? (
             <div className="flex h-full w-full flex-col items-center justify-center px-8 text-center">
               <p className="font-display text-xl font-semibold text-[#E8EDF2]">
                 Wiedergabe nicht möglich
               </p>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#B2BCC8]">
-                {streamError}
+                {hlsError || streamError}
               </p>
             </div>
           ) : (

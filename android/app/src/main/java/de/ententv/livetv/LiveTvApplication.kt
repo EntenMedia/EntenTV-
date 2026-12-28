@@ -9,7 +9,9 @@ import de.ententv.livetv.provider.fritzbox.FritzBoxProvider
 import de.ententv.livetv.provider.joyn.JoynProvider
 import de.ententv.livetv.provider.pluto.PlutoTvProvider
 import de.ententv.livetv.provider.tuner.TifTunerManager
+import de.ententv.livetv.provider.xiaomi.XiaomiTvPlusProvider
 import de.ententv.livetv.provider.zattoo.ZattooProvider
+import de.ententv.livetv.provider.zdfchannels.ZdfChannelsProvider
 
 class LiveTvApplication : Application() {
     lateinit var database: LiveTvDatabase
@@ -39,9 +41,11 @@ class LiveTvApplication : Application() {
         providerRegistry = ProviderRegistry(
             listOf(
                 ArdZdfProvider(),
+                ZdfChannelsProvider(),
                 PlutoTvProvider(),
                 zattooProvider,
                 joynProvider,
+                XiaomiTvPlusProvider(),
                 fritzBoxProvider,
                 tunerManager,
             )

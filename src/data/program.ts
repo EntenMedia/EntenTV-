@@ -67,16 +67,45 @@ export interface ScheduleSlot {
   description: string;
 }
 
+export type ChannelProviderId =
+  | 'ardzdf'
+  | 'zdfchannels'
+  | 'pluto'
+  | 'zattoo'
+  | 'joyn'
+  | 'xiaomi'
+  | 'fritzbox'
+  | 'm3u';
+
 export interface ExternalChannel {
   id: string;
   cid: string;
-  provider: 'zattoo' | 'joyn' | 'fritzbox';
+  provider: ChannelProviderId;
   title: string;
+  number?: number;
+  group?: string;
   logoUrl?: string;
   streamUrl?: string;
   isMulticast?: boolean;
+  sourceName?: string;
   epgTitle?: string;
+  epgDescription?: string;
   epgTimeRange?: string;
+  epgStartMs?: number;
+  epgEndMs?: number;
+  epgNextTitle?: string;
+}
+
+export interface M3uPlaylistRecord {
+  id: string;
+  name: string;
+  sourceType: 'url' | 'file';
+  url?: string;
+  xmltvUrl?: string;
+  enabled: boolean;
+  refreshIntervalMinutes?: number;
+  lastUpdated?: string;
+  channels: ExternalChannel[];
 }
 
 export const HERO_SHOW_ID = 'morgennebel-am-stadtpark';
