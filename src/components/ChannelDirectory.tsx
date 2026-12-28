@@ -25,10 +25,13 @@ export interface DecoderPrefs {
 
 interface ChannelDirectoryProps {
   channels: ExternalChannel[];
+  activeChannelId?: string | null;
   favorites: string[];
   hiddenIds: string[];
   orderIds: string[];
   decoderPrefs: DecoderPrefs;
+  zattooConnected?: boolean;
+  fritzEnabled?: boolean;
   loadingArdZdf: boolean;
   loadingZdfChannels: boolean;
   loadingPluto: boolean;
@@ -44,15 +47,18 @@ interface ChannelDirectoryProps {
   onMoveChannel: (channelId: string, direction: 'up' | 'down', visibleOrderedIds: string[]) => void;
   onUpdateDecoderPrefs: (next: DecoderPrefs) => void;
   onOpenChannel: (channel: ExternalChannel) => void;
-  onOpenAnmeldung: () => void;
+  onOpenAnmeldung: (focusSection?: 'zattoo' | 'joyn' | 'fritzbox' | 'm3u') => void;
 }
 
 export function ChannelDirectory({
   channels,
+  activeChannelId = null,
   favorites,
   hiddenIds,
   orderIds,
   decoderPrefs,
+  zattooConnected = false,
+  fritzEnabled = false,
   loadingArdZdf,
   loadingZdfChannels,
   loadingPluto,
@@ -99,12 +105,14 @@ export function ChannelDirectory({
     }
     return [
       {id: 'alle', label: `Alle (${channels.length})`},
-      ...(counts.has('ardzdf') ? [{id: 'ardzdf', label: `ARD & ZDF (${counts.get('ardzdf')})`}] : []),
-      ...(counts.has('zdfchannels') ? [{id: 'zdfchannels', label: `ZDF Channels (${counts.get('zdfchannels')})`}] : []),
-      ...(counts.has('pluto') ? [{id: 'pluto', label: `Pluto TV (${counts.get('pluto')})`}] : []),
-      ...(counts.has('fritzbox') ? [{id: 'fritzbox', label: `FRITZ!Box (${counts.get('fritzbox')})`}] : []),
-      ...(counts.has('zattoo') ? [{id: 'zattoo', label: `Zattoo (${counts.get('zattoo')})`}] : []),
-      ...(counts.has('m3u') ? [{id: 'm3u', label: `Eigene M3U (${counts.get('m3u')})`}] : []),
+      {id: 'ardzdf', label: `ARD & ZDF (${counts.get('ardzdf') ?? 0})`},
+      {id: 'zdfchannels', label: `ZDF Channels (${counts.get('zdfchannels') ?? 0})`},
+      {id: 'pluto', label: `Pluto TV (${counts.get('pluto') ?? 0})`},
+      {id: 'zattoo', label: `Zattoo (${counts.get('zattoo') ?? 0})`},
+      {id: 'joyn', label: `Joyn (${counts.get('joyn') ?? 0})`},
+      {id: 'fritzbox', label: `FRITZ!Box (${counts.get('fritzbox') ?? 0})`},
+      {id: 'm3u', label: `Eigene M3U (${counts.get('m3u') ?? 0})`},
+      {id: 'xiaomi', label: 'Xiaomi TV+'},
     ];
   }, [channels]);
 
@@ -163,17 +171,16 @@ export function ChannelDirectory({
   };
 
   return (
-    <div className="mt-12 border-t border-white/10 pt-10">
+    <div className="mt-8 border-t border-white/10 pt-8">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-sm font-medium text-[#F2B705]">Quellen &amp; Senderübersicht</p>
           <h3 className="mt-1 font-display text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
-            Live-Sender aller Quellen ({channels.length})
+            Alle Live-Sender ({channels.length})
           </h3>
           <p className="mt-2 max-w-3xl text-xs leading-relaxed text-[#98A4B3]">
-            {ardZdfMessage || 'ARD & ZDF bereit.'} · {zdfChannelsMessage || 'ZDF Channels bereit.'} · {plutoMessage || 'Pluto TV bereit.'}
-            {epgMessage ? ` · ${epgMessage}` : ''} ·
-            Xiaomi TV+: Links in Abschnitt 10 sind Presse-/Support-Seiten ohne API (App-Mitschnitt nötig).
+            {ardZdfMessage || 'ARD & ZDF bereit.'} · {zdfChannelsMessage || 'ZDF Channels bereit.'} · {plutoMessage || 'Pluto TV bereit.'} · Zattoo: {zattooConnected ? 'Verbunden' : 'Login nötig'} · FRITZ!Box: {fritzEnabled ? 'Ein' : 'Aus'}
+            {epgMessage ? ` · ${epgMessage}` : ''}
           </p>
         </div>
 
@@ -235,10 +242,10 @@ export function ChannelDirectory({
 
           <button
             type="button"
-            onClick={onOpenAnmeldung}
+            onClick={() => onOpenAnmeldung('zattoo')}
             className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg bg-[#F2B705] px-3.5 py-2 text-xs font-semibold text-[#0B0E11] whitespace-nowrap transition-colors hover:bg-[#F7C733]"
           >
-            <span>Eigene M3U / Login</span>
+            <span>Zattoo / M3U / Login</span>
           </button>
         </div>
       </div>
@@ -397,8 +404,85 @@ export function ChannelDirectory({
       </div>
 
       {visibleChannels.length === 0 ? (
-        <div className="py-12 text-center text-sm text-[#98A4B3]">
-          Keine Sender in dieser Auswahl. Lade ARD/ZDF oder Pluto TV oder füge unter „Anmeldung“ eine eigene M3U-Playlist hinzu.
+        <div className="mt-6 rounded-xl border border-white/10 bg-[#13181E] px-6 py-10 text-center text-sm text-[#B2BCC8]">
+          {selectedSource === 'zattoo' ? (
+            <>
+              <p className="font-display text-lg font-semibold text-[#E8EDF2]">
+                {zattooConnected ? 'Keine passenden Zattoo-Sender gefunden' : 'Zattoo ist noch nicht angemeldet'}
+              </p>
+              <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-[#98A4B3]">
+                Melde dich mit deinem Zattoo-Konto an, um deine Zattoo-Senderliste und das EPG direkt hier in der Übersicht zu laden (Zattoo Free: max. 30 Std./Monat auf Smart-TV-Apps).
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenAnmeldung('zattoo')}
+                className="mt-5 cursor-pointer rounded-lg bg-[#F2B705] px-5 py-2.5 text-xs font-semibold text-[#0B0E11] transition-colors hover:bg-[#F7C733]"
+              >
+                Bei Zattoo anmelden
+              </button>
+            </>
+          ) : selectedSource === 'joyn' ? (
+            <>
+              <p className="font-display text-lg font-semibold text-[#E8EDF2]">
+                Joyn-Konto-Login noch nicht verfügbar (HTTP 501)
+              </p>
+              <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-[#98A4B3]">
+                Die verlinkte Vorlage deckt nur anonyme Tokens ab. Der echte Login/Widevine-Ablauf erfordert einen Netzwerkmitschnitt der offiziellen Joyn-App.
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenAnmeldung('joyn')}
+                className="mt-5 cursor-pointer rounded-lg border border-white/15 px-4 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-white/6"
+              >
+                Status unter Quellen &amp; Login öffnen
+              </button>
+            </>
+          ) : selectedSource === 'fritzbox' ? (
+            <>
+              <p className="font-display text-lg font-semibold text-[#E8EDF2]">
+                {fritzEnabled ? 'Noch keine FRITZ!Box-Sender geladen' : 'FRITZ!Box Live TV ist ausgeschaltet'}
+              </p>
+              <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-[#98A4B3]">
+                Aktiviere FRITZ!Box Live TV und lade die offizielle AVM-Senderliste (download.avm.de/tv/1/m3u/zdf.m3u). RTP-Multicast läuft im Webbrowser nicht — dafür wird die native Android-App mit Heimnetz-Zugriff benötigt.
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenAnmeldung('fritzbox')}
+                className="mt-5 cursor-pointer rounded-lg bg-[#F2B705] px-5 py-2.5 text-xs font-semibold text-[#0B0E11] transition-colors hover:bg-[#F7C733]"
+              >
+                FRITZ!Box Live TV öffnen
+              </button>
+            </>
+          ) : selectedSource === 'm3u' ? (
+            <>
+              <p className="font-display text-lg font-semibold text-[#E8EDF2]">
+                Keine eigene M3U-Playlist aktiv
+              </p>
+              <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-[#98A4B3]">
+                Füge beliebig viele M3U-Playlisten per URL oder lokaler Datei (inkl. optionaler XMLTV-EPG-Adresse) hinzu.
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenAnmeldung('m3u')}
+                className="mt-5 cursor-pointer rounded-lg bg-[#F2B705] px-5 py-2.5 text-xs font-semibold text-[#0B0E11] transition-colors hover:bg-[#F7C733]"
+              >
+                Eigene M3U hinzufügen
+              </button>
+            </>
+          ) : selectedSource === 'xiaomi' ? (
+            <>
+              <p className="font-display text-lg font-semibold text-[#E8EDF2]">
+                Xiaomi TV+ — keine öffentliche API
+              </p>
+              <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-[#98A4B3]">
+                Beide Links aus Abschnitt 10 (broadbandtvnews.com und mi.com/uk/support/article/KA-124775) sind Presse-/Support-Artikel ohne API oder Stream-Adressen. Für eine echte Anbindung ist ein Netzwerkmitschnitt der Xiaomi-TV+-App nötig (HTTP 501).
+              </p>
+            </>
+          ) : (
+            <p className="py-2 text-xs text-[#98A4B3]">
+              Keine Sender in dieser Auswahl. Prüfe deine Filter oder lade ARD/ZDF bzw. Pluto TV neu.
+            </p>
+          )}
         </div>
       ) : (
         <div
@@ -411,6 +495,7 @@ export function ChannelDirectory({
           {visibleChannels.map((ch, idx) => {
             const isFav = favorites.includes(ch.id);
             const isHid = hiddenIds.includes(ch.id);
+            const isActive = ch.id === activeChannelId;
             const epgStats = getEpgStats(ch);
             const isExpanded = expandedEpgId === ch.id;
             const chDec = decoderPrefs.perChannel[ch.id];
@@ -422,8 +507,8 @@ export function ChannelDirectory({
                 key={ch.id}
                 className={`flex flex-col transition-colors ${
                   viewMode === 'grid'
-                    ? 'rounded-xl bg-[#13181E] p-4 hover:bg-[#192028]'
-                    : 'py-3.5 hover:bg-white/[0.02] sm:px-2'
+                    ? `rounded-xl p-4 ${isActive ? 'bg-[#1B222B] ring-1 ring-[#F2B705]/60' : 'bg-[#13181E] hover:bg-[#192028]'}`
+                    : `py-3.5 sm:px-2 ${isActive ? 'bg-[#F2B705]/[0.06]' : 'hover:bg-white/[0.02]'}`
                 } ${isHid ? 'opacity-50' : ''}`}
               >
                 <div className="flex items-center justify-between gap-3">

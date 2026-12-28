@@ -418,7 +418,7 @@ export function LoginSettings({
 
       <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-3">
         {/* 1. Zattoo */}
-        <article className="flex flex-col justify-between rounded-2xl bg-[#13181E] p-6">
+        <article id="provider-zattoo" className="scroll-mt-24 flex flex-col justify-between rounded-2xl bg-[#13181E] p-6">
           <div>
             <div className="flex items-center justify-between gap-4 border-b border-white/8 pb-4">
               <h3 className="font-display text-2xl font-semibold text-[#E8EDF2]">
@@ -519,7 +519,7 @@ export function LoginSettings({
         </article>
 
         {/* 2. Joyn */}
-        <article className="flex flex-col justify-between rounded-2xl bg-[#13181E] p-6">
+        <article id="provider-joyn" className="scroll-mt-24 flex flex-col justify-between rounded-2xl bg-[#13181E] p-6">
           <div>
             <div className="flex items-center justify-between gap-4 border-b border-white/8 pb-4">
               <h3 className="font-display text-2xl font-semibold text-[#E8EDF2]">
@@ -620,7 +620,7 @@ export function LoginSettings({
         </article>
 
         {/* 3. FRITZ!Box Live TV */}
-        <article className="flex flex-col justify-between rounded-2xl bg-[#13181E] p-6">
+        <article id="provider-fritzbox" className="scroll-mt-24 flex flex-col justify-between rounded-2xl bg-[#13181E] p-6">
           <div>
             <div className="flex items-center justify-between gap-4 border-b border-white/8 pb-4">
               <h3 className="font-display text-2xl font-semibold text-[#E8EDF2]">
@@ -698,13 +698,15 @@ export function LoginSettings({
         </article>
       </div>
 
-      <M3uManager
-        playlists={m3uPlaylists}
-        onAddPlaylist={onAddM3uPlaylist}
-        onUpdatePlaylist={onUpdateM3uPlaylist}
-        onDeletePlaylist={onDeleteM3uPlaylist}
-        onApplyXmltvEpg={onApplyXmltvEpg}
-      />
+      <div id="provider-m3u" className="scroll-mt-24">
+        <M3uManager
+          playlists={m3uPlaylists}
+          onAddPlaylist={onAddM3uPlaylist}
+          onUpdatePlaylist={onUpdateM3uPlaylist}
+          onDeletePlaylist={onDeleteM3uPlaylist}
+          onApplyXmltvEpg={onApplyXmltvEpg}
+        />
+      </div>
 
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <article className="rounded-2xl bg-[#13181E] p-6 text-xs leading-relaxed text-[#98A4B3]">
