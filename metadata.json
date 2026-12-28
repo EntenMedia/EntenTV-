@@ -1,0 +1,6 @@
+{
+  "name": "EntenTV",
+  "description": "EntenTV ist das Streaming- und Fernsehprogramm rund um die Ente mit Naturdokus, Live-Kameras, Late-Night-Formaten und täglichem Sendeplan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
